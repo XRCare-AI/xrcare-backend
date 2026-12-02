@@ -6,6 +6,7 @@ from functools import wraps
 
 from flask import Blueprint, render_template, request, redirect, url_for, session
 
+from model.api_keys import providers_by_user
 from model.article import Article
 from model.contact import ContactMessage
 from model.user import User
@@ -75,10 +76,12 @@ def logout():
 @admin_required
 def utable():
     columns = [('ID', 'id'), ('Name', 'name'), ('User ID', 'uid'), ('Email', 'email'),
-               ('Phone', 'phone'), ('Role', 'role'), ('Created', 'created')]
+               ('Phone', 'phone'), ('Role', 'role'), ('AI keys', 'ai_keys'), ('Created', 'created')]
     rows = [user.read() for user in User.query.order_by(User.id).all()]
+    keys = providers_by_user()   # which providers each user saved a key for: names only, never the keys
     for row in rows:
         row['created'] = (row['created_at'] or '')[:10]
+        row['ai_keys'] = ', '.join(name.title() for name in keys.get(row['id'], [])) or 'None'
     return render_template('table.html', title='User Management', columns=columns, rows=rows)
 
 

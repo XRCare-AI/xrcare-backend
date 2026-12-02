@@ -208,44 +208,63 @@ def describe_error(error):
 ASK = {'gemini': ask_gemini, 'groq': ask_groq}
 
 
-def ask_providers(history, system=SYSTEM_PROMPT, json_only=False):
-    """ Try each provider in PROVIDERS in turn and return (answer text, provider name) from the first that answers.
-    history must already be checked (clean_history). Also used by model/ai_theme.py with its own system prompt.
-    Raises ChatError(503) if every provider was skipped or failed. """
+def key_order(personal_keys):
+    """ The keys to try, in order: the user's own keys first, then XRCare's shared keys from .env.
+
+    Parameter: personal_keys, the logged-in user's saved keys, e.g. {'gemini': '...'} ({} for visitors).
+    Returns a list of (provider, api_key, whose) tuples, e.g. personal Gemini, personal Groq, XRCare Gemini,
+    XRCare Groq, leaving out any key that isn't set. Using the user's quota first is what lets them chat without
+    the per-minute limit (api/chat.py) and keeps XRCare's keys from running out.
+    """
+    order = []
+    # 1. The user's own keys, in the same provider order as PROVIDERS (Gemini, then Groq)
     for provider in PROVIDERS:
-        api_key = os.environ.get(provider['key_env'])
-        if not api_key:
-            continue  # no key in .env for this provider: skip it
+        if personal_keys.get(provider['name']):
+            order.append((provider, personal_keys[provider['name']], 'personal'))
+    # 2. Then XRCare's shared keys, as a backup if the user's keys fail or run out
+    for provider in PROVIDERS:
+        if os.environ.get(provider['key_env']):
+            order.append((provider, os.environ[provider['key_env']], 'XRCare'))
+    return order
+
+
+def ask_providers(history, system=SYSTEM_PROMPT, json_only=False, personal_keys=None):
+    """ Try each key from key_order() in turn and return (answer text, provider name) from the first that answers.
+    history must already be checked (clean_history). Also used by model/ai_theme.py with its own system prompt
+    (which never passes personal_keys, so themes always use XRCare's keys).
+    Raises ChatError(503) if every key was skipped or failed. """
+    for provider, api_key, whose in key_order(personal_keys or {}):
         model = os.environ.get(provider['model_env']) or provider['default_model']
         try:
             reply = ASK[provider['name']](history, api_key, model, system, json_only).strip()
         except (requests.RequestException, KeyError, IndexError, ValueError) as error:
-            # Log the real error for us (never the key), then fall through to the next provider.
+            # Log the real error for us (never the key), then fall through to the next key.
             # flush=True writes it to the log file right away instead of holding it in memory.
-            print(f"Chat: {provider['name']} failed: {describe_error(error)}", flush=True)
+            print(f"Chat: {provider['name']} ({whose} key) failed: {describe_error(error)}", flush=True)
             continue
         if reply:
-            print(f"Chat: answered by {provider['name']} ({model})", flush=True)
+            print(f"Chat: answered by {provider['name']} ({model}, {whose} key)", flush=True)
             return reply, provider['name']
 
     # Every provider was skipped or failed
     raise ChatError("The assistant isn't available right now. Please try again later or use the Contact page.", 503)
 
 
-def get_reply(history):
+def get_reply(history, personal_keys=None):
     """ Answer the visitor's latest message.
 
     Parameter: history, the conversation so far: a list of {'role', 'content'} messages ending with the visitor's.
+    personal_keys: a logged-in user's own saved keys (model/api_keys.py), tried before XRCare's.
     Returns {'reply': text, 'provider': name of the service that answered}.
     Raises ChatError if the conversation is not allowed or no provider could answer.
     """
     # 1. Check the conversation first, so nothing bad or private is ever sent to an AI service
     history = clean_history(history)
-    # 2. Try each provider in order and stop at the first good answer, so the chat keeps working if one is down
-    reply, provider = ask_providers(history)
+    # 2. Try each key in order and stop at the first good answer, so the chat keeps working if one is down
+    reply, provider = ask_providers(history, personal_keys=personal_keys)
     return {'reply': reply, 'provider': provider}
 
 
-def is_available():
-    """ True if at least one provider has a key, so the frontend only shows the bubble when it can answer """
-    return any(os.environ.get(provider['key_env']) for provider in PROVIDERS)
+def is_available(personal_keys=None):
+    """ True if there is at least one key to try, so the frontend only shows the bubble when it can answer """
+    return bool(key_order(personal_keys or {}))

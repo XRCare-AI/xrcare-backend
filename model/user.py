@@ -177,6 +177,8 @@ class User(db.Model):
             return None
 
     def delete(self):
+        from model.api_keys import remove_all_keys   # here, not at the top: model/api_keys.py is newer than this file
+        remove_all_keys(self.id)   # a deleted account leaves no saved AI keys behind
         db.session.delete(self)
         db.session.commit()
 

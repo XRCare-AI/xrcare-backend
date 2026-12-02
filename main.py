@@ -13,10 +13,12 @@ from flask import render_template
 
 from __init__ import app
 from api.admin import admin
+from api.ai_keys import ai_keys_api
 from api.article import article_api
 from api.chat import chat_api
 from api.contact import contact_api
 from api.user import user_api
+from model.api_keys import initApiKeys
 from model.article import initArticles
 from model.contact import initContacts
 from model.user import initUsers
@@ -25,6 +27,7 @@ from model.user import initUsers
 # Register URIs for API endpoints
 app.register_blueprint(admin)
 app.register_blueprint(user_api)
+app.register_blueprint(ai_keys_api)
 app.register_blueprint(contact_api)
 app.register_blueprint(article_api)
 app.register_blueprint(chat_api)
@@ -38,6 +41,7 @@ def index():
 
 # Create the database, default users and articles whenever the app starts (python main.py or gunicorn)
 initUsers()
+initApiKeys()
 initContacts()
 initArticles()
 

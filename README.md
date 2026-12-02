@@ -44,6 +44,7 @@ To add someone, add `('Name', 'username')` to `ADMINS` or `USERS` and a `USERNAM
 - `model/article.py`, `api/article.py`: articles (blog posts) with categories, archives, search and popular posts.
 - `model/contact.py`, `api/contact.py`: the "Ready to Transform Your Care Team?" form. `FIELDS` defines the form; messages are stored in `contact_messages`.
 - `model/chat.py`, `api/chat.py`: the public chat bubble. The model holds the bot's instructions (`SYSTEM_PROMPT`), its wording (`WIDGET`), the personal details it blocks (`PRIVATE_INFO_PATTERNS`) and the AI services to try (`PROVIDERS`: Gemini, then Groq); `get_reply(history)` checks the conversation and tries each service in turn.
+- `model/api_keys.py`, `api/ai_keys.py`: personal AI keys. Logged-in users save their own Gemini/Groq key (Preferences > AI keys); it is checked with the provider, encrypted with `API_KEY_SECRET` and stored in its own `user_api_keys` table. `key_order()` in `model/chat.py` tries personal keys first, then XRCare's.
 - `model/rate_limit.py`: limits each visitor (by IP) to 10 chat messages a minute; adapted from OCS flask's `throttled()`.
 - `api/admin.py`, `templates/`: admin pages served by the backend (same home and login pages as OCS flask): users, articles, contact messages.
 - `.env`: secret key and account passwords (not committed).
@@ -68,7 +69,10 @@ Databases made before the site content moved to the frontend still have `site_se
 | GET | `/api/contact` | Admin only: every message, newest first |
 | PUT | `/api/contact` | Admin only: mark a message handled `{id, handled}` |
 | GET | `/api/chat` | The chat bubble's wording and `available` (true if an AI key is set) |
-| POST | `/api/chat` | Ask the assistant `{messages: [{role: "user"\|"assistant", content}]}`; returns `{reply, provider}`. Anyone; 10 per minute per visitor (429 after that) |
+| POST | `/api/chat` | Ask the assistant `{messages: [{role: "user"\|"assistant", content}]}`; returns `{reply, provider}`. Anyone; 10 per minute per visitor (429 after that), no limit for users chatting on their own keys |
+| GET | `/api/user/ai-keys` | Which personal keys the logged-in user has saved: `{storage_available, gemini, groq}` (true/false, never the keys) |
+| PUT | `/api/user/ai-keys` | Save a personal key `{provider: "gemini"\|"groq", key}` after checking it with the provider (logged in) |
+| DELETE | `/api/user/ai-keys` | Remove a saved key `{provider}` (logged in) |
 | POST | `/api/authenticate` | Log in `{uid, password}` (uid can be the username or email); sets an httpOnly JWT cookie |
 | DELETE | `/api/authenticate` | Log out |
 | GET | `/api/id` | Current user's profile |
@@ -97,6 +101,15 @@ Keys stay in the backend's `.env` and are never committed. The bot is told to gi
 The backend log shows which service answered each message (`Chat: answered by gemini`) and why one failed (`Chat: gemini failed: ...`).
 
 **Rate limit:** 10 messages per minute per IP address. One IP can be shared (a school or office network) or changed (switching networks), and the counts reset when the server restarts. When the backend is deployed behind a proxy, wrap the app in Werkzeug's `ProxyFix` so `request.remote_addr` is the visitor's IP rather than the proxy's.
+
+### Personal AI keys
+Logged-in users can save their own Gemini or Groq key on the Preferences page (AI keys tab), like Open Coding Society's AI Connections. The chat bubble then tries keys in this order: **personal Gemini → personal Groq → XRCare Gemini → XRCare Groq**, and those users have no per-minute limit.
+
+Keys are encrypted before they are stored, so the database alone is useless to anyone who copies it. Set the encryption secret in `.env` (generate it once, keep it private, and use the same value on the deployed server; if it changes, saved keys can't be read and users must save them again):
+```
+API_KEY_SECRET=...   # .venv/bin/python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+Without `API_KEY_SECRET` the feature is switched off (the Preferences tab says so). Keys never appear in API responses, logs or the frontend; the admin user table only shows which providers a user has saved a key for. Deleting an account deletes its keys.
 
 ### Admin pages
 Log in at `http://localhost:8620/login` with an Admin account, then use the **Data** menu:
