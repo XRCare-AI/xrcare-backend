@@ -195,7 +195,8 @@ def initUsers():
     """
     Create the database tables and the accounts listed in ADMINS and USERS (__init__.py).
     New accounts get their starting password from <UID>_PASSWORD in .env; existing accounts keep
-    their password and profile, but get the role from the list they are in.
+    their password and profile, but get the role from the list they are in. Only accounts in ADMINS are
+    admins: any other "Admin" (a seed moved to USERS, or a role set by hand) is made a "User".
     """
     with app.app_context():
         db.create_all()
@@ -210,3 +211,7 @@ def initUsers():
             elif user.role != role:
                 user._role = role
                 db.session.commit()
+        admin_uids = [uid for _, uid in app.config['ADMINS']]
+        for user in User.query.filter(User._role == 'Admin', User._uid.notin_(admin_uids)).all():
+            user._role = 'User'
+        db.session.commit()
