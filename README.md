@@ -25,12 +25,12 @@ python main.py      # creates instance/volumes/user_management.db and starts the
 | Name | Username | Role | Password in `.env` |
 | --- | --- | --- | --- |
 | Toby | `toby` | Admin | `TOBY_PASSWORD` |
-| Adya Shipekar | `adyashipekar` | Admin | `ADYASHIPEKAR_PASSWORD` |
+| Adya Shipekar | `adyashipekar` | User | `ADYASHIPEKAR_PASSWORD` |
 | Rohan Chandra | `rohanchandra` | User | `ROHANCHANDRA_PASSWORD` |
 
-To add someone, add `('Name', 'username')` to `ADMINS` or `USERS` and a `USERNAME_PASSWORD=...` line to `.env`, then restart. Existing accounts keep their password; only their role is updated to match the list they are in.
+To add someone, add `('Name', 'username')` to `ADMINS` or `USERS` and a `USERNAME_PASSWORD=...` line to `.env`, then restart. Existing accounts keep their password; only their role is updated to match the list they are in. Toby is the only admin: on start, any other account with the Admin role is made a User.
 
-- **Admins** can manage articles and contact messages through the API, and use the backend's own admin pages.
+- **Admins** can manage articles and contact messages through the API, use the backend's own admin pages, and see every user's trainings (My Hub's "Team trainings").
 - **Users** can log in on the site (`/login/` on the frontend).
 
 ## Structure
@@ -42,6 +42,7 @@ To add someone, add `('Name', 'username')` to `ADMINS` or `USERS` and a `USERNAM
 - `model/ai_theme.py`: "Create with AI" on the Preferences page: asks the chat bubble's AI services (`ask_providers()` in `model/chat.py`) for a theme and makes sure its text is readable.
 - `api/jwt_authorize.py`: `@token_required` JWT cookie guard.
 - `model/article.py`, `api/article.py`: articles (blog posts) with categories, archives, search and popular posts.
+- `model/training.py`, `api/training.py`: XR training sessions (`training_sessions`) for CPR learning (`cpr`) and IV machine regulation (`iv`): score, errors made/caught, AI prompts, an error breakdown and per-training skill metrics. On first start `adyashipekar` gets three weeks of simulated sessions. Labels live in the frontend's `_data/site.yml` (`trainings`).
 - `model/contact.py`, `api/contact.py`: the "Ready to Transform Your Care Team?" form. `FIELDS` defines the form; messages are stored in `contact_messages`.
 - `model/chat.py`, `api/chat.py`: the public chat bubble. The model holds the bot's instructions (`SYSTEM_PROMPT`), its wording (`WIDGET`), the personal details it blocks (`PRIVATE_INFO_PATTERNS`) and the AI services to try (`PROVIDERS`: Gemini, then Groq); `get_reply(history)` checks the conversation and tries each service in turn.
 - `model/api_keys.py`, `api/ai_keys.py`: personal AI keys. Logged-in users save their own Gemini/Groq key (Preferences > AI keys); it is checked with the provider, encrypted with `API_KEY_SECRET` and stored in its own `user_api_keys` table. `key_order()` in `model/chat.py` tries personal keys first, then XRCare's.
@@ -64,6 +65,9 @@ Databases made before the site content moved to the frontend still have `site_se
 | POST | `/api/articles` | Admin only: add `{slug, title, author, body, excerpt, categories, tags, image, thumbnail, published}` |
 | PUT | `/api/articles/<slug>` | Admin only: change any of those fields |
 | DELETE | `/api/articles/<slug>` | Admin only: delete it |
+| GET | `/api/trainings` | The logged-in user's training sessions `{user, cpr: [...], iv: [...]}`, oldest first |
+| GET | `/api/trainings?uid=<uid>` | Admin only: another user's training sessions (403 for anyone else) |
+| GET | `/api/trainings/users` | Admin only: every user with a summary per training (sessions, completed, average and last score, errors caught, last session) |
 | GET | `/api/contact/form` | The contact form's fields |
 | POST | `/api/contact` | Send the contact form `{first_name, last_name, email, phone?, organization?, comment?}` (anyone) |
 | GET | `/api/contact` | Admin only: every message, newest first |

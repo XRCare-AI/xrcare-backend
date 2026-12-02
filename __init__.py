@@ -41,11 +41,12 @@ cors = CORS(
 # Accounts created on start: (name, uid). Each starting password is read from <UID>_PASSWORD
 # in .env (e.g. TOBY_PASSWORD), falling back to DEFAULT_PASSWORD.
 # Admins can edit the site's content; users can log in to the site.
+# Toby is the only admin: any other account that is "Admin" in the database is made a "User" on start.
 app.config['ADMINS'] = [
     ('Toby', 'toby'),
-    ('Adya Shipekar', 'adyashipekar'),
 ]
 app.config['USERS'] = [
+    ('Adya Shipekar', 'adyashipekar'),
     ('Rohan Chandra', 'rohanchandra'),
     ('Ishan Srivastava', 'ishansrivastava'),
     ('Emily Capua', 'emilycapua'),
