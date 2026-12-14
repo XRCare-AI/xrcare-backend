@@ -73,7 +73,7 @@ Databases made before the site content moved to the frontend still have `site_se
 | GET | `/api/contact` | Admin only: every message, newest first |
 | PUT | `/api/contact` | Admin only: mark a message handled `{id, handled}` |
 | GET | `/api/chat` | The chat bubble's wording and `available` (true if an AI key is set) |
-| POST | `/api/chat` | Ask the assistant `{messages: [{role: "user"\|"assistant", content}]}`; returns `{reply, provider}`. Anyone; 10 per minute per visitor (429 after that), no limit for users chatting on their own keys |
+| POST | `/api/chat` | Ask the assistant `{messages: [{role: "user"\|"assistant", content}]}`; returns `{reply, provider, link}` (`link` is `{name, path, login}` when the answer points to a site page from `SITE_PAGES`, else `null`). Anyone; 10 per minute per visitor (429 after that), no limit for users chatting on their own keys |
 | GET | `/api/user/ai-keys` | Which personal keys the logged-in user has saved: `{storage_available, gemini, groq}` (true/false, never the keys) |
 | PUT | `/api/user/ai-keys` | Save a personal key `{provider: "gemini"\|"groq", key}` after checking it with the provider (logged in) |
 | DELETE | `/api/user/ai-keys` | Remove a saved key `{provider}` (logged in) |

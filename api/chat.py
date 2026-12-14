@@ -1,7 +1,8 @@
 """ Chat API: the site's chat bubble (same pattern as api/contact.py). Routes only; the work is in model/.
 
 GET  /api/chat   the bubble's wording, and whether the assistant can answer (any key to try)
-POST /api/chat   send {messages: [{role: "user"|"assistant", content}]}, get {reply, provider}
+POST /api/chat   send {messages: [{role: "user"|"assistant", content}]}, get {reply, provider, link}
+                 (link: {name, path, login} when the answer points to a site page, else null)
                  Public (no login). Logged-in users who saved their own AI keys (Preferences > AI keys) use those
                  first and have no per-minute limit; everyone else is limited to model/rate_limit.py's LIMIT
                  messages per minute per visitor.

@@ -5,10 +5,12 @@ between messages; this keeps visitors' chats private and the model simple.
 
 Data here:   SYSTEM_PROMPT (what the bot knows and how it behaves), WIDGET (the bubble's wording),
              PRIVATE_INFO_PATTERNS (personal details that must never reach an AI service),
-             PROVIDERS (which AI services to try, in order), and the message limits.
-Logic here:  get_reply(history) checks the conversation, then tries each provider in turn.
+             PROVIDERS (which AI services to try, in order), SITE_PAGES (pages the bot may link to), and limits.
+Logic here:  get_reply(history) checks the conversation, tries each provider in turn, and keeps a suggested
+             page only if find_page() finds it in SITE_PAGES.
 API keys come from .env (GEMINI_API_KEY, GROQ_API_KEY) and never leave the backend.
 """
+import json
 import os
 import re
 
@@ -18,7 +20,7 @@ import requests
 # What the bot is told before every conversation. Every fact below comes from a public source checked in
 # November 2026; anything unclear or without a solid source was left out on purpose, so the bot cannot repeat it.
 # Sources: xrcare.ai (home), xrcare.ai/about-us, xrcare.ai/contact, evonexus.org ("2025: A Year of Records").
-SYSTEM_PROMPT = """You are the assistant on the XRCare AI website. Use only the facts below. They are how XRCare
+SYSTEM_PROMPT_TEMPLATE = """You are the assistant on the XRCare AI website. Use only the facts below. They are how XRCare
 describes itself, so present product facts as what XRCare says or plans (for example "XRCare describes it as..."),
 not as proven results.
 
@@ -47,13 +49,19 @@ Facts about the product:
 - XRCare's website does not say who makes the smart glasses, which devices are supported, prices, release dates,
   customers, partners, regulatory approvals or results.
 
-Site pages: Home (/), About Us (/about-us/), Explore (/explore/: Clinical Teams, Care Team Training, Pharmacy and
-Articles), Contact (/contact/), Log in (/login/) and Get Started (/signup/).
+{site_pages}
 
 Rules:
 - Be warm, friendly and professional. Answer in 1 to 3 short sentences of plain text, with no markdown, lists
   or headings.
 - Help with general questions about XRCare, who it is for, and finding things on this website.
+- Always answer with a JSON object: {{"reply": "your answer", "page": "a path from the site pages above, or empty"}}.
+  Set "page" only when the visitor asks where to find something or wants to go somewhere on the site, and pick
+  the single best page from the list. Never make up a path. If a page needs an account, say so in the reply.
+- If the visitor asks about XR, AI, healthcare technology or nurse and medical education, answer first, then
+  invite them to read more in the Articles and set "page" to the Articles page.
+- If the visitor gives feedback or reports a problem with the website, thank them, and set "page" to the Contact
+  page so they can send it to the team.
 - You may briefly explain general terms used in the facts above (like XR, AI, spatial AI or EMR) in plain language.
 - If a question is related to XRCare but the facts above don't fully answer it, first share whatever the facts
   do say that is relevant, then say you don't have details on that specific point and suggest the Contact page.
@@ -65,14 +73,45 @@ Rules:
 - Never ask for personal, health or patient information. If someone shares it, do not repeat it, and remind
   them not to share it here."""
 
+# The pages the assistant may send visitors to. The bot can only link to a path on this list (find_page() checks),
+# so a made-up or harmful link can never reach the page. login: True means the page needs an account.
+# Keep in sync with the frontend's page folders (xrcare-frontend: about-us/, explore/, trainings/, ...).
+SITE_PAGES = [
+    {'name': 'Home', 'path': '/', 'about': 'start page', 'login': False},
+    {'name': 'Product', 'path': '/product/', 'about': 'the XR-AI Care Co-Pilot and how it works', 'login': False},
+    {'name': 'About Us', 'path': '/about-us/', 'about': 'the company and its team', 'login': False},
+    {'name': 'Explore', 'path': '/explore/', 'about': 'Clinical Teams, Care Team Training, Pharmacy and Articles', 'login': False},
+    {'name': 'Articles', 'path': '/explore/#articles', 'about': 'articles to read and search', 'login': False},
+    {'name': 'Contact', 'path': '/contact/', 'about': 'send a message to the XRCare team, including feedback', 'login': False},
+    {'name': 'Log in', 'path': '/login/', 'about': 'log in to an account', 'login': False},
+    {'name': 'Get Started', 'path': '/signup/', 'about': 'create an account', 'login': False},
+    {'name': 'My Hub', 'path': '/account/', 'about': "the user's home: their recommended XRCare journey", 'login': True},
+    {'name': 'Trainings', 'path': '/trainings/', 'about': 'CPR and IV pump practice results', 'login': True},
+    {'name': 'Preferences', 'path': '/account/preferences/', 'about': 'theme, language, head tracking and AI keys', 'login': True},
+]
+
+
+def describe_pages(pages):
+    """ The site pages as lines for the system prompt, e.g. '- Trainings (/trainings/): CPR ... (needs an account)' """
+    lines = ['Site pages (path in brackets):']
+    for page in pages:
+        note = ' (needs an account)' if page['login'] else ''
+        lines.append(f"- {page['name']} ({page['path']}): {page['about']}{note}")
+    return '\n'.join(lines)
+
+
+# Built once from SITE_PAGES, so the page list lives in one place (the bot's text and find_page() always agree)
+SYSTEM_PROMPT = SYSTEM_PROMPT_TEMPLATE.format(site_pages=describe_pages(SITE_PAGES))
+
 # The bubble's wording. The frontend gets it from GET /api/chat, so it only displays it.
 WIDGET = {
     'title': 'XRCare Assistant',
-    'greeting': "Hi! I can answer general questions about XRCare and this website.",
+    'greeting': "Hi! I can answer general questions about XRCare and help you find your way around this website.",
     'notice': "General information only, not medical advice. Please don't share personal or patient information.",
     'suggestions': [
         'What is the XR-AI Care Co-Pilot?',
         'Who is XRCare for?',
+        'Where can I see my training results?',
         'How do I contact the team?',
     ],
     'placeholder': 'Type your question...',
@@ -80,6 +119,8 @@ WIDGET = {
     'open_label': 'Chat with XRCare',
     'close_label': 'Close chat',
     'thinking': 'Thinking...',
+    'go_label': 'Go to',             # the button under an answer that suggests a page: "Go to Trainings"
+    'login_note': '(log in first)',  # added to that button when the page needs an account
 }
 
 # Personal details that are blocked before a message is sent to any AI service. Each entry is
@@ -250,19 +291,52 @@ def ask_providers(history, system=SYSTEM_PROMPT, json_only=False, personal_keys=
     raise ChatError("The assistant isn't available right now. Please try again later or use the Contact page.", 503)
 
 
+def find_page(path, pages):
+    """ The page in pages whose path matches, or None. This is the safety check on the bot's suggestion:
+    the AI can say anything, but only a path that is on our own list is ever sent to the browser.
+
+    Parameters: path, the path the AI suggested (e.g. '/trainings/'); pages, the allowed pages (SITE_PAGES).
+    Returns {'name', 'path', 'login'} for the button, or None if the path is empty or not on the list.
+    """
+    if not isinstance(path, str) or not path.strip():
+        return None
+    wanted = path.strip()
+    for page in pages:
+        if page['path'] == wanted:
+            return {'name': page['name'], 'path': page['path'], 'login': page['login']}
+    return None
+
+
+def read_answer(text):
+    """ Split the AI's JSON answer into (reply text, suggested path).
+    If a provider ignores the JSON instruction and sends plain text, that text is still shown, just with no link,
+    so a formatting slip never breaks the chat. """
+    try:
+        answer = json.loads(text)
+    except ValueError:
+        return text, None
+    if not isinstance(answer, dict) or not str(answer.get('reply') or '').strip():
+        return text, None
+    return str(answer['reply']).strip(), answer.get('page')
+
+
 def get_reply(history, personal_keys=None):
     """ Answer the visitor's latest message.
 
     Parameter: history, the conversation so far: a list of {'role', 'content'} messages ending with the visitor's.
     personal_keys: a logged-in user's own saved keys (model/api_keys.py), tried before XRCare's.
-    Returns {'reply': text, 'provider': name of the service that answered}.
+    Returns {'reply': text, 'provider': name of the service that answered,
+             'link': {'name', 'path', 'login'} for a "Go to" button, or None}.
     Raises ChatError if the conversation is not allowed or no provider could answer.
     """
     # 1. Check the conversation first, so nothing bad or private is ever sent to an AI service
     history = clean_history(history)
-    # 2. Try each key in order and stop at the first good answer, so the chat keeps working if one is down
-    reply, provider = ask_providers(history, personal_keys=personal_keys)
-    return {'reply': reply, 'provider': provider}
+    # 2. Try each key in order and stop at the first good answer, so the chat keeps working if one is down.
+    #    json_only asks for {"reply", "page"}, so the bot can suggest a page to go to
+    text, provider = ask_providers(history, json_only=True, personal_keys=personal_keys)
+    # 3. Keep the suggested page only if it is one of ours
+    reply, path = read_answer(text)
+    return {'reply': reply, 'provider': provider, 'link': find_page(path, SITE_PAGES)}
 
 
 def is_available(personal_keys=None):
