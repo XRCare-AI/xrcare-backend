@@ -2,7 +2,7 @@
 
 Flask backend for the [XRCare AI site](https://github.com/XRCare-AI/xrcare-frontend). It uses the same split as the Open Coding Society [pages](https://github.com/Open-Coding-Society/pages) (frontend) and [flask](https://github.com/Open-Coding-Society/flask) (backend) repos.
 
-The backend holds the site's **data**: user accounts, first-login survey answers, articles and contact messages. The site's own content (pages, wording, menu, images) lives in the frontend (`_data/`), so the frontend works on its own; only log in / sign up, the survey, My Hub, articles and the contact form need this API.
+The backend holds the site's **data**: user accounts, first-login survey answers, articles, newsletters (and every member's inbox) and contact messages. The site's own content (pages, wording, menu, images) lives in the frontend (`_data/`), so the frontend works on its own; only log in / sign up, the survey, My Hub, articles and the contact form need this API.
 
 ## Run locally
 ```bash
@@ -30,7 +30,7 @@ python main.py      # creates instance/volumes/user_management.db and starts the
 
 To add someone, add `('Name', 'username')` to `ADMINS` or `USERS` and a `USERNAME_PASSWORD=...` line to `.env`, then restart. Existing accounts keep their password; only their role is updated to match the list they are in. Toby is the only admin: on start, any other account with the Admin role is made a User.
 
-- **Admins** can manage articles and contact messages through the API, use the backend's own admin pages, and see every user's trainings (My Hub's "Team trainings").
+- **Admins** can manage articles, newsletters and contact messages through the API, use the backend's own admin pages, and see every user's trainings (My Hub's "Team trainings").
 - **Users** can log in on the site (`/login/` on the frontend).
 
 ## Structure
@@ -43,11 +43,12 @@ To add someone, add `('Name', 'username')` to `ADMINS` or `USERS` and a `USERNAM
 - `api/jwt_authorize.py`: `@token_required` JWT cookie guard.
 - `model/article.py`, `api/article.py`: articles (blog posts) with categories, archives, search and popular posts.
 - `model/training.py`, `api/training.py`: XR training sessions (`training_sessions`) for CPR learning (`cpr`) and IV machine regulation (`iv`): score, errors made/caught, AI prompts, an error breakdown and per-training skill metrics. On first start `adyashipekar` gets three weeks of simulated sessions. Labels live in the frontend's `_data/site.yml` (`trainings`).
+- `model/newsletter.py`, `api/newsletter.py`: newsletters and the member inbox. An admin writes a newsletter (`newsletters`, or starts one from an article) and sends it to every member or to the ones they pick: each recipient gets an `inbox_messages` row, which the site shows as a pop-up on the member's next page, an unread count on the account menu, and in `/inbox/`. Every view and interaction is a `newsletter_events` row (`delivered`, `opened`, `popup_shown`, `popup_opened`, `popup_dismissed`, `click` with the link, `read_complete`); `opened` is only ever logged by the server when a member opens a message, so it can't be inflated from the browser. `Newsletter.stats()` and `GET /api/newsletters/<id>/stats` add them up. Deleting a user empties their inbox and keeps their past events without a name.
 - `model/contact.py`, `api/contact.py`: the "Ready to Transform Your Care Team?" form. `FIELDS` defines the form; messages are stored in `contact_messages`.
 - `model/chat.py`, `api/chat.py`: the public chat bubble. The model holds the bot's instructions (`SYSTEM_PROMPT`), its wording (`WIDGET`), the personal details it blocks (`PRIVATE_INFO_PATTERNS`) and the AI services to try (`PROVIDERS`: Gemini, then Groq); `get_reply(history)` checks the conversation and tries each service in turn.
 - `model/api_keys.py`, `api/ai_keys.py`: personal AI keys. Logged-in users save their own Gemini/Groq key (Preferences > AI keys); it is checked with the provider, encrypted with `API_KEY_SECRET` and stored in its own `user_api_keys` table. `key_order()` in `model/chat.py` tries personal keys first, then XRCare's.
 - `model/rate_limit.py`: limits each visitor (by IP) to 10 chat messages a minute; adapted from OCS flask's `throttled()`.
-- `api/admin.py`, `templates/`: admin pages served by the backend (same home and login pages as OCS flask): users, articles, contact messages.
+- `api/admin.py`, `templates/`: admin pages served by the backend (same home and login pages as OCS flask): users, articles, contact messages, newsletters (with their numbers).
 - `.env`: secret key and account passwords (not committed).
 - `instance/volumes/user_management.db`: SQLite database (created on first run, not committed).
 - `Dockerfile`, `docker-compose.yml`: production server (gunicorn on port 8620).
@@ -65,6 +66,20 @@ Databases made before the site content moved to the frontend still have `site_se
 | POST | `/api/articles` | Admin only: add `{slug, title, author, body, excerpt, categories, tags, image, thumbnail, published}` |
 | PUT | `/api/articles/<slug>` | Admin only: change any of those fields |
 | DELETE | `/api/articles/<slug>` | Admin only: delete it |
+| GET | `/api/inbox` | The logged-in member's newsletters `{messages, unread}`, newest first; `?box=archived` for archived ones |
+| PUT | `/api/inbox` | `{read: true}`: mark every message read |
+| GET | `/api/inbox/summary` | `{unread, popup, more}`: the unread count and the newest message whose pop-up hasn't been shown |
+| GET | `/api/inbox/<id>` | One message with its newsletter's `body` and featured `article` (counts a view) |
+| PUT | `/api/inbox/<id>` | `{read?, archived?}` |
+| POST | `/api/inbox/<id>/events` | Report an interaction `{type, detail?}`: `popup_shown`, `popup_opened`, `popup_dismissed`, `click` (detail = link), `read_complete` |
+| GET | `/api/newsletters` | Admin only: every newsletter with its `stats` (recipients, opened, open_rate, views, clicks, clickers, click_rate, read_complete, popup_shown/opened/dismissed, archived) |
+| POST | `/api/newsletters` | Admin only: new draft `{title, body, summary?, article_slug?, author?}`, or `{from_article: <slug>}` to copy an article |
+| GET | `/api/newsletters/<id>` | Admin only: one newsletter with its body and stats |
+| PUT | `/api/newsletters/<id>` | Admin only: change any of those fields |
+| DELETE | `/api/newsletters/<id>` | Admin only: delete it (it leaves every inbox too) |
+| GET | `/api/newsletters/members` | Admin only: every member `{id, name, uid}`, for choosing who gets a newsletter |
+| POST | `/api/newsletters/<id>/send` | Admin only: send it to every account (`{}`), or only some (`{user_ids: [...]}`); sending again reaches only those who don't have it yet |
+| GET | `/api/newsletters/<id>/stats` | Admin only: `{stats, recipients: [one row per member], links: [{url, clicks}], views_by_day}` |
 | GET | `/api/trainings` | The logged-in user's training sessions `{user, cpr: [...], iv: [...]}`, oldest first |
 | GET | `/api/trainings?uid=<uid>` | Admin only: another user's training sessions (403 for anyone else) |
 | GET | `/api/trainings/users` | Admin only: every user with a summary per training (sessions, completed, average and last score, errors caught, last session) |
@@ -117,4 +132,4 @@ Without `API_KEY_SECRET` the feature is switched off (the Preferences tab says s
 
 ### Admin pages
 Log in at `http://localhost:8620/login` with an Admin account, then use the **Data** menu:
-`/users/table2` (users), `/articles/` (articles), `/contacts/` (contact messages).
+`/users/table2` (users), `/articles/` (articles), `/contacts/` (contact messages), `/newsletters/` (newsletters and their numbers).

@@ -9,6 +9,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, sessio
 from model.api_keys import providers_by_user
 from model.article import Article
 from model.contact import ContactMessage
+from model.newsletter import Newsletter
 from model.user import User
 
 
@@ -106,3 +107,20 @@ def contacts():
     for row in rows:
         row['received'] = (row['created_at'] or '')[:10]
     return render_template('table.html', title='Contact Messages', columns=columns, rows=rows)
+
+
+@admin.route('/newsletters/')
+@admin_required
+def newsletters():
+    columns = [('ID', 'id'), ('Title', 'title'), ('Status', 'status'), ('Sent', 'sent'), ('Recipients', 'recipients'),
+               ('Opened', 'opened'), ('Open rate', 'open_rate'), ('Views', 'views'), ('Clicks', 'clicks'),
+               ('Read to end', 'read_complete'), ('Pop-up shown / opened / closed', 'popup')]
+    rows = []
+    for newsletter in Newsletter.query.order_by(Newsletter.created_at.desc()).all():
+        row, stats = newsletter.read(), newsletter.stats()
+        row.update(stats)
+        row['sent'] = (row['sent_at'] or '')[:10]
+        row['open_rate'] = f"{stats['open_rate']}%"
+        row['popup'] = f"{stats['popup_shown']} / {stats['popup_opened']} / {stats['popup_dismissed']}"
+        rows.append(row)
+    return render_template('table.html', title='Newsletters', columns=columns, rows=rows)

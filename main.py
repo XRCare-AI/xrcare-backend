@@ -7,7 +7,7 @@ Run it with:
 On start it creates the database (instance/volumes/user_management.db), adds the default users and
 articles, and serves the API on http://localhost:8620. The site's own content (pages, wording, menu) lives
 in the frontend, so the frontend works without this server except for log in, survey, My Hub, articles,
-training history and the contact form.
+training history, the contact form and the newsletter inbox.
 """
 from flask import render_template
 
@@ -17,11 +17,13 @@ from api.ai_keys import ai_keys_api
 from api.article import article_api
 from api.chat import chat_api
 from api.contact import contact_api
+from api.newsletter import newsletter_api
 from api.training import training_api
 from api.user import user_api
 from model.api_keys import initApiKeys
 from model.article import initArticles
 from model.contact import initContacts
+from model.newsletter import initNewsletters
 from model.training import initTrainings
 from model.user import initUsers
 
@@ -34,6 +36,7 @@ app.register_blueprint(contact_api)
 app.register_blueprint(article_api)
 app.register_blueprint(chat_api)
 app.register_blueprint(training_api)
+app.register_blueprint(newsletter_api)
 
 
 @app.route('/')
@@ -48,6 +51,7 @@ initApiKeys()
 initContacts()
 initArticles()
 initTrainings()
+initNewsletters()
 
 if __name__ == "__main__":
     print(f"Database: {app.config['SQLALCHEMY_DATABASE_URI']}")

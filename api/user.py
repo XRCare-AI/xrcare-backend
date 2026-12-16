@@ -8,6 +8,7 @@ from flask_restful import Api, Resource
 from api.jwt_authorize import token_required
 from model.ai_theme import design_theme
 from model.chat import ChatError
+from model.newsletter import forget_user
 from model.preferences import PreferencesError, clean_preferences
 from model.rate_limit import seconds_until_allowed
 from model.survey import QUESTIONS, validate_survey
@@ -108,6 +109,7 @@ class UserAPI:
                 return {"message": "User not found"}, 404
             if user.id == g.current_user.id:
                 return {"message": "Admins cannot delete their own account"}, 400
+            forget_user(user.id)   # empty their inbox; their newsletter events stay, unnamed
             user.delete()
             return {"message": f"Deleted user {user.uid}"}
 
