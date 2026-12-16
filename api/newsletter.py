@@ -11,6 +11,7 @@ POST   /api/inbox/<id>/events         {type, detail?}: report an interaction (mo
 Admins:
 GET    /api/newsletters               every newsletter with its stats, newest first
 GET    /api/newsletters/members       every member {id, name, uid}, for choosing who gets a newsletter
+                                      (members only: admins write newsletters and never get them)
 POST   /api/newsletters               new draft {title, body, summary?, article_slug?, author?}
                                       or {from_article: <slug>} to start from an article
 GET    /api/newsletters/<id>          one newsletter with its body and stats
@@ -44,6 +45,11 @@ def my_message(message_id):
 
 def unread_count(user):
     return InboxMessage.query.filter_by(user_id=user.id, archived=False, opened_at=None).count()
+
+
+def members():
+    """ Everyone who gets newsletters: every account except admins (they write them), by name """
+    return [u for u in User.query.order_by(User._name).all() if not u.is_admin()]
 
 
 def find_newsletter(newsletter_id):
@@ -198,13 +204,13 @@ class NewsletterAPI:
             body = request.get_json(silent=True) or {}
             ids = body.get('user_ids')
             if ids is None:
-                users = User.query.all()
+                users = members()
             else:
                 if not isinstance(ids, list) or not ids or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
                     return {"message": "user_ids must be a list of member ids (leave it out to send to everyone)"}, 400
-                users = User.query.filter(User.id.in_(ids)).all()
+                users = [u for u in members() if u.id in set(ids)]
                 if len(users) != len(set(ids)):
-                    return {"message": "Some of those members no longer exist"}, 400
+                    return {"message": "Some of those aren't members (deleted accounts, or admins, who don't get newsletters)"}, 400
             added = newsletter.send(users)
             word = 'member' if added == 1 else 'members'
             already = "Every member already has" if ids is None else "The chosen members already have"
@@ -214,8 +220,7 @@ class NewsletterAPI:
     class _Members(Resource):
         @token_required("Admin")
         def get(self):
-            users = User.query.order_by(User._name).all()
-            return jsonify([{"id": u.id, "name": u.name, "uid": u.uid} for u in users])
+            return jsonify([{"id": u.id, "name": u.name, "uid": u.uid} for u in members()])
 
     class _Stats(Resource):
         @token_required("Admin")

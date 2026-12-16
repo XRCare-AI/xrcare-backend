@@ -77,8 +77,8 @@ Databases made before the site content moved to the frontend still have `site_se
 | GET | `/api/newsletters/<id>` | Admin only: one newsletter with its body and stats |
 | PUT | `/api/newsletters/<id>` | Admin only: change any of those fields |
 | DELETE | `/api/newsletters/<id>` | Admin only: delete it (it leaves every inbox too) |
-| GET | `/api/newsletters/members` | Admin only: every member `{id, name, uid}`, for choosing who gets a newsletter |
-| POST | `/api/newsletters/<id>/send` | Admin only: send it to every account (`{}`), or only some (`{user_ids: [...]}`); sending again reaches only those who don't have it yet |
+| GET | `/api/newsletters/members` | Admin only: every member `{id, name, uid}` (not admins: they write newsletters and never get them), for choosing who gets one |
+| POST | `/api/newsletters/<id>/send` | Admin only: send it to every member (`{}`, admins excluded), or only some (`{user_ids: [...]}`); sending again reaches only those who don't have it yet |
 | GET | `/api/newsletters/<id>/stats` | Admin only: `{stats, recipients: [one row per member], links: [{url, clicks}], views_by_day}` |
 | GET | `/api/trainings` | The logged-in user's training sessions `{user, cpr: [...], iv: [...]}`, oldest first |
 | GET | `/api/trainings?uid=<uid>` | Admin only: another user's training sessions (403 for anyone else) |
