@@ -17,12 +17,14 @@ from api.ai_keys import ai_keys_api
 from api.article import article_api
 from api.chat import chat_api
 from api.contact import contact_api
+from api.direct_message import direct_message_api
 from api.newsletter import newsletter_api
 from api.training import training_api
 from api.user import user_api
 from model.api_keys import initApiKeys
 from model.article import initArticles
 from model.contact import initContacts
+from model.direct_message import initDirectMessages
 from model.newsletter import initNewsletters
 from model.training import initTrainings
 from model.user import initUsers
@@ -33,6 +35,7 @@ app.register_blueprint(admin)
 app.register_blueprint(user_api)
 app.register_blueprint(ai_keys_api)
 app.register_blueprint(contact_api)
+app.register_blueprint(direct_message_api)
 app.register_blueprint(article_api)
 app.register_blueprint(chat_api)
 app.register_blueprint(training_api)
@@ -49,6 +52,7 @@ def index():
 initUsers()
 initApiKeys()
 initContacts()
+initDirectMessages()
 initArticles()
 initTrainings()
 initNewsletters()
