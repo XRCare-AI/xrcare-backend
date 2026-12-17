@@ -79,6 +79,59 @@ QUESTIONS = [{'id': 'purpose',
               {'id': 'large', 'icon': 'fa-solid fa-users-line', 'label': '51-250 people'},
               {'id': 'enterprise', 'icon': 'fa-solid fa-city', 'label': 'More than 250'}]}]
 
+WEIGHTS = {'purpose': 3, 'goals': 3, 'role': 2, 'setting': 2, 'xr_experience': 1, 'team_size': 1}
+
+INTERESTS = {
+    'purpose': {
+        'clinical': ['clinical', 'patient', 'care team'],
+        'training': ['training', 'education', 'simulation', 'onboarding'],
+        'pharmacy': ['pharmacy', 'medication', 'safety'],
+        'evaluating': ['implementation', 'roi', 'case study', 'outcomes', 'adoption'],
+        'research': ['research', 'study', 'evidence', 'education'],
+        'exploring': [],
+    },
+    'role': {
+        'nurse': ['nurs'],
+        'physician': ['physician', 'clinician', 'clinical'],
+        'pharmacist': ['pharmac', 'medication'],
+        'educator': ['educat', 'training', 'simulation'],
+        'leader': ['leadership', 'implementation', 'roi', 'strategy'],
+        'it': ['technology', 'innovation', 'integration', 'headset'],
+        'student': ['education', 'student', 'learning'],
+        'other': [],
+    },
+    'setting': {
+        'hospital': ['hospital', 'emergency'],
+        'inpatient': ['inpatient', 'hospital', 'nurs'],
+        'ltc': ['long-term care', 'senior', 'aging'],
+        'home_health': ['home health', 'home care'],
+        'pharmacy': ['pharmacy'],
+        'clinic': ['clinic', 'outpatient'],
+        'academic': ['education', 'student', 'school', 'training'],
+        'other': [],
+    },
+    'goals': {
+        'admin_burden': ['documentation', 'workflow', 'admin', 'efficiency'],
+        'onboarding': ['onboarding', 'training'],
+        'med_errors': ['medication', 'safety', 'error'],
+        'teamwork': ['team', 'communication', 'collaboration'],
+        'burnout': ['burnout', 'wellbeing', 'cognitive'],
+        'skills': ['skills', 'simulation', 'high-risk', 'practice'],
+    },
+    'xr_experience': {
+        'none': ['intro', 'getting started', 'what is', 'beginner'],
+        'tried': ['intro', 'getting started', 'beginner'],
+        'occasional': [],
+        'regular': ['advanced', 'technology', 'innovation'],
+    },
+    'team_size': {
+        'solo': [],
+        'small': [],
+        'medium': ['implementation', 'rollout'],
+        'large': ['implementation', 'rollout', 'scale', 'adoption'],
+        'enterprise': ['implementation', 'rollout', 'scale', 'adoption', 'enterprise'],
+    },
+}
 
 def validate_survey(answers):
     """ Every question needs a valid answer: one option id, or a list of ids for multiple-choice questions.

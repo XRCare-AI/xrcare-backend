@@ -2,18 +2,21 @@
 
 GET    /api/articles                  newest first; filter with ?category=<slug> ?author=<slug> ?month=YYYY-MM ?s=<words>
 GET    /api/articles/sidebar          {recent, archives, categories, popular}
+GET    /api/articles/recommended      Logged-in users: articles picked from their survey answers ?limit=3 
 GET    /api/articles/<slug>           one article with its body and the {newer, older} articles (counts a view)
 POST   /api/articles                  Admin only: add {slug, title, author, body, excerpt, categories, tags, image, thumbnail, published}
 PUT    /api/articles/<slug>           Admin only: change any of those fields
 DELETE /api/articles/<slug>           Admin only: delete it
 """
 from datetime import date
+import json
 
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, g
 from flask_restful import Api, Resource
 
 from api.jwt_authorize import token_required
 from model.article import Article, slugify
+from model.recommend import recommend_articles
 
 
 article_api = Blueprint('article_api', __name__, url_prefix='/api')
@@ -85,6 +88,18 @@ class ArticleAPI:
                              "published": a.published.isoformat()} for a in popular[:5]],
             })
 
+    class _Recommended(Resource):
+        @token_required()
+        def get(self):
+            survey = getattr(g.current_user, 'survey', None)
+            if isinstance(survey, str):
+                survey = json.loads(survey or '{}')
+            try:
+                limit = max(1, min(int(request.args.get('limit', 3)), 12))
+            except ValueError:
+                limit = 3
+            return jsonify(recommend_articles(survey, [a.read() for a in newest_first()], limit))
+        
     class _One(Resource):
         def get(self, slug):
             article = Article.query.filter_by(_slug=slug).first()
@@ -122,4 +137,5 @@ class ArticleAPI:
 
     api.add_resource(_List, '/articles')
     api.add_resource(_Sidebar, '/articles/sidebar')
+    api.add_resource(_Recommended, '/articles/recommended')    
     api.add_resource(_One, '/articles/<string:slug>')
