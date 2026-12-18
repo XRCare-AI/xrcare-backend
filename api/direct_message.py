@@ -115,7 +115,82 @@ class ConversationRead(Resource):
         return {"conversation_id": conversation.id, "marked_read": marked}
 
 
+class OCSChatMessages(Resource):
+    """Compatibility surface matching the OCS business chat contract.
+
+    OCS clients address a conversation by the other user's uid and expect a
+    ``messages`` envelope.  Keep the canonical conversation endpoints above,
+    but expose this small adapter so the XRCare page follows that same layout
+    and polling model without duplicating storage or authorization logic.
+    """
+
+    @token_required()
+    def get(self):
+        friend_uid = (request.args.get("friend_uid") or "").strip().lower()
+        friend = User.query.filter_by(_uid=friend_uid).first()
+        if friend is None or friend.id == g.current_user.id:
+            return {"messages": []}
+        conversation = DirectMessageConversation.find_for_users(g.current_user.id, friend.id)
+        if conversation is None:
+            return {"messages": []}
+        query = DirectMessage.query.filter_by(conversation_id=conversation.id)
+        since = request.args.get("since")
+        if since:
+            try:
+                query = query.filter(DirectMessage.sent_at > datetime.fromisoformat(since.replace("Z", "+00:00")))
+            except ValueError:
+                pass
+        messages = query.order_by(DirectMessage.sent_at.asc(), DirectMessage.id.asc()).all()
+        return {"messages": [
+            {
+                "id": message.id,
+                "sender_uid": User.query.get(message.sender_id).uid,
+                "text": message.body,
+                "created_at": message.sent_at.isoformat(),
+            }
+            for message in messages
+        ]}
+
+
+class OCSChatSend(Resource):
+    @token_required()
+    def post(self):
+        body = request.get_json(silent=True) or {}
+        friend_uid = str(body.get("friend_uid") or "").strip().lower()
+        text = str(body.get("text") or "").strip()
+        friend = User.query.filter_by(_uid=friend_uid).first()
+        if friend is None or friend.id == g.current_user.id:
+            return {"message": "Choose a valid recipient"}, 400
+        if not text:
+            return {"message": "Message text is required"}, 400
+        if len(text) > MAX_MESSAGE_LENGTH:
+            return {"message": f"Messages must be {MAX_MESSAGE_LENGTH} characters or fewer"}, 400
+        conversation = DirectMessageConversation.find_for_users(g.current_user.id, friend.id)
+        if conversation is None:
+            a_id, b_id = DirectMessageConversation.ordered_pair(g.current_user.id, friend.id)
+            conversation = DirectMessageConversation(participant_a_id=a_id, participant_b_id=b_id)
+            db.session.add(conversation)
+            db.session.flush()
+        message = DirectMessage(
+            conversation_id=conversation.id,
+            sender_id=g.current_user.id,
+            recipient_id=friend.id,
+            body=text,
+        )
+        conversation.updated_at = datetime.now(timezone.utc)
+        db.session.add(message)
+        db.session.commit()
+        return {
+            "id": message.id,
+            "sender_uid": g.current_user.uid,
+            "text": message.body,
+            "created_at": message.sent_at.isoformat(),
+        }, 201
+
+
 api.add_resource(UserSearch, "/users")
 api.add_resource(Conversations, "/conversations")
 api.add_resource(ConversationMessages, "/conversations/<int:conversation_id>/messages")
 api.add_resource(ConversationRead, "/conversations/<int:conversation_id>/read")
+api.add_resource(OCSChatMessages, "/chat/messages")
+api.add_resource(OCSChatSend, "/chat/send")
